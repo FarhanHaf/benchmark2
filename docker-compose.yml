@@ -1,0 +1,54 @@
+services:
+  frankenphp:
+    image: dunglas/frankenphp:1.11.2-php8.3  # pinned untuk reproducibility
+    container_name: benchmark-frankenphp
+    volumes:
+      - ./app:/app
+      - ./frankenphp/Caddyfile:/etc/frankenphp/Caddyfile
+      - ./config/php.ini:/usr/local/etc/php/conf.d/99-benchmark.ini:ro
+    ports:
+      - "8001:80"
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+    environment:
+      - SERVER_NAME=:80
+    working_dir: /app
+    networks:
+      - benchmark-net
+
+  roadrunner:
+    build:
+      context: .
+      dockerfile: Dockerfile.roadrunner
+    container_name: benchmark-roadrunner
+    volumes:
+      - ./app:/app
+      - /app/vendor
+      - ./roadrunner/.rr.yaml:/app/.rr.yaml
+      - ./config/php.ini:/usr/local/etc/php/conf.d/99-benchmark.ini:ro
+    ports:
+      - "8002:8080"
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+    working_dir: /app
+    networks:
+      - benchmark-net
+
+  k6:
+    image: grafana/k6:1.6.1  # pinned untuk reproducibility
+    container_name: benchmark-k6
+    volumes:
+      - ./scenarios:/scripts
+      - ./data:/data
+    networks:
+      - benchmark-net
+
+networks:
+  benchmark-net:
+    driver: bridge

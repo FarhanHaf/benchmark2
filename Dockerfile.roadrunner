@@ -1,0 +1,43 @@
+# Stage 1: Ambil RoadRunner binary dari official image
+FROM ghcr.io/roadrunner-server/roadrunner:2025.1.7 AS roadrunner
+
+# Stage 2: Build PHP environment
+FROM php:8.3-cli
+
+# Copy RoadRunner binary
+COPY --from=roadrunner /usr/bin/rr /usr/bin/rr
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    libzip-dev \
+    unzip \
+    && docker-php-ext-install zip sockets pcntl opcache \
+    && rm -rf /var/lib/apt/lists/*
+
+# Configure OPcache for CLI
+RUN { \
+        echo 'opcache.enable=1'; \
+        echo 'opcache.enable_cli=1'; \
+        echo 'opcache.memory_consumption=128'; \
+        echo 'opcache.interned_strings_buffer=8'; \
+        echo 'opcache.max_accelerated_files=10000'; \
+        echo 'opcache.validate_timestamps=0'; \
+    } > /usr/local/etc/php/conf.d/docker-php-ext-opcache.ini
+
+# Install Composer
+COPY --from=composer:2.9.5 /usr/bin/composer /usr/bin/composer
+
+WORKDIR /app
+
+# Copy composer files dulu (layer cache optimization)
+COPY ./app/composer.json ./app/composer.lock* ./
+
+# Install PHP dependencies
+RUN composer install --no-dev --optimize-autoloader --no-interaction
+
+# Copy seluruh app source
+COPY ./app .
+
+EXPOSE 8080
+
+CMD ["rr", "serve", "-c", ".rr.yaml"]

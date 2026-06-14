@@ -1,0 +1,24 @@
+# PHP Composer dependencies
+app/vendor/
+.phpunit.result.cache
+
+# RoadRunner local binaries & custom temp settings
+roadrunner/rr
+roadrunner/rr.exe
+.rr.yaml
+
+# Large benchmark data files (avoid GitHub 100MB limit & heavy sync)
+data/**/*.zip
+data/**/*.csv
+data/**/*.json
+data/backup_old_zips/
+data_backup_frankenphp/
+data_backup_*/
+
+# IDE config files
+.idea/
+.vscode/
+
+# OS system files
+.DS_Store
+Thumbs.db

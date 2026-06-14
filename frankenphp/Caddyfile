@@ -1,0 +1,12 @@
+{
+    frankenphp {
+        num_threads 8
+    }
+}
+
+:80 {
+    root * /app/public
+    php_server {
+        worker /app/public/index.php 4
+    }
+}
