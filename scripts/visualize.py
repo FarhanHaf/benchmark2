@@ -120,6 +120,27 @@ plt.tight_layout()
 fig.savefig(os.path.join(DATA_DIR, "latency_p95_comparison.png"), dpi=300)
 plt.close(fig)
 
+# 3b. Chart: P99 Latency (ms)
+fig, ax = plt.subplots(figsize=(10, 6))
+sns.barplot(
+    data=summary_df, 
+    x="scenario", 
+    y="latency_p99_ms", 
+    hue="server", 
+    palette=colors,
+    edgecolor="black",
+    linewidth=0.5,
+    ax=ax
+)
+ax.set_title("Perbandingan Latensi Persentil 99 (P99 Response Time)", fontsize=14, fontweight="bold", pad=15)
+ax.set_xlabel("Skenario Pengujian", fontsize=12, labelpad=10)
+ax.set_ylabel("Latensi P99 (ms)", fontsize=12, labelpad=10)
+ax.legend(title="Web Server", frameon=True)
+add_labels(ax, " ms")
+plt.tight_layout()
+fig.savefig(os.path.join(DATA_DIR, "latency_p99_comparison.png"), dpi=300)
+plt.close(fig)
+
 # 4. Chart: CPU Usage (%)
 fig, ax = plt.subplots(figsize=(10, 6))
 sns.barplot(
@@ -167,5 +188,6 @@ print("File tersimpan di:")
 print("- ./data/throughput_comparison.png")
 print("- ./data/latency_avg_comparison.png")
 print("- ./data/latency_p95_comparison.png")
+print("- ./data/latency_p99_comparison.png")
 print("- ./data/cpu_avg_comparison.png")
 print("- ./data/mem_avg_comparison.png")

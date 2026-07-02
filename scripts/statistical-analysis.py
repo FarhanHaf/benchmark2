@@ -29,6 +29,7 @@ def main():
         ("latency_avg_ms", "Rata-rata Latensi (ms)", False), # False = lower is better
         ("latency_p90_ms", "P90 Latensi (ms)", False),
         ("latency_p95_ms", "P95 Latensi (ms)", False),
+        ("latency_p99_ms", "P99 Latensi (ms)", False),
         ("cpu_avg_pct", "Rata-rata Penggunaan CPU (%)", False),
         ("mem_avg_mb", "Rata-rata Penggunaan Memori (MB)", False)
     ]
