@@ -1,0 +1,32 @@
+Session  : 2026-11-06_w8
+Generated: 2026-11-08 08:04:58
+
+[raw] — 8 files
+  frankenphp_burst_w8_run4_raw.csv
+  frankenphp_burst_w8_run5_raw.csv
+  frankenphp_steady-1000_w8_run1_raw.csv
+  frankenphp_steady-100_w8_run10_raw.csv
+  frankenphp_steady-500_w8_run10_raw.csv
+  frankenphp_steady-500_w8_run1_raw.csv
+  roadrunner_steady-100_w8_run4_raw.csv
+  roadrunner_steady-500_w8_run6_raw.csv
+
+[summary] — 8 files
+  frankenphp_burst_w8_run4_summary.json
+  frankenphp_burst_w8_run5_summary.json
+  frankenphp_steady-1000_w8_run1_summary.json
+  frankenphp_steady-100_w8_run10_summary.json
+  frankenphp_steady-500_w8_run10_summary.json
+  frankenphp_steady-500_w8_run1_summary.json
+  roadrunner_steady-100_w8_run4_summary.json
+  roadrunner_steady-500_w8_run6_summary.json
+
+[system] — 8 files
+  frankenphp_burst_w8_run4_system.csv
+  frankenphp_burst_w8_run5_system.csv
+  frankenphp_steady-1000_w8_run1_system.csv
+  frankenphp_steady-100_w8_run10_system.csv
+  frankenphp_steady-500_w8_run10_system.csv
+  frankenphp_steady-500_w8_run1_system.csv
+  roadrunner_steady-100_w8_run4_system.csv
+  roadrunner_steady-500_w8_run6_system.csv

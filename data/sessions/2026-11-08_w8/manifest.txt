@@ -1,0 +1,11 @@
+Session  : 2026-11-08_w8
+Generated: 2026-11-08 08:04:58
+
+[raw] — 1 files
+  roadrunner_steady-500_w8_run2_raw.csv
+
+[summary] — 1 files
+  roadrunner_steady-500_w8_run2_summary.json
+
+[system] — 1 files
+  roadrunner_steady-500_w8_run2_system.csv

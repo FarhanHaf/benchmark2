@@ -7,14 +7,21 @@ param(
     [string]$Scenario,
 
     [Parameter(Mandatory=$true)]
-    [int]$Run
+    [int]$Run,
+
+    [Parameter(Mandatory=$false)]
+    [ValidateSet(2, 4, 8)]
+    [int]$Workers = 4
 )
 
 $ErrorActionPreference = "Stop"
 
-$prefix = "${Server}_${Scenario}_run${Run}"
+# Pastikan konfigurasi worker aktif sesuai parameter
+& "$PSScriptRoot\configure-workers.ps1" -Workers $Workers
 
-Write-Host "=== Test: $Server - $Scenario - Run $Run ===" -ForegroundColor Green
+$prefix = "${Server}_${Scenario}_w${Workers}_run${Run}"
+
+Write-Host "=== Test: $Server | Scenario: $Scenario | Workers: $Workers | Run: $Run ===" -ForegroundColor Green
 
 $targetUrl = switch ($Server) {
     "frankenphp"  { "http://benchmark-frankenphp" }
@@ -26,19 +33,37 @@ $port = switch ($Server) {
     "roadrunner"  { "8002" }
 }
 
-# Reset container
-Write-Host "Resetting container..." -ForegroundColor Yellow
+# Pastikan container berjalan dan fresh
+Write-Host "Ensuring container $Server is running and fresh..." -ForegroundColor Yellow
+docker-compose up -d $Server
 docker-compose restart $Server
-Start-Sleep -Seconds 20
+Start-Sleep -Seconds 10
 
-# Health check
+# Health check dengan mekanisme retry
 Write-Host "Health check..." -ForegroundColor Yellow
 $healthUrl = "http://localhost:${port}/health"
-try {
-    $health = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 10
-    Write-Host "  Status: OK" -ForegroundColor Green
-} catch {
-    Write-Error "Health check failed for $Server at $healthUrl : $_"
+$maxRetries = 6
+$retryCount = 0
+$healthOk = $false
+
+while (-not $healthOk -and $retryCount -lt $maxRetries) {
+    $retryCount++
+    try {
+        $health = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 5
+        if ($health.status -eq "ok") {
+            $healthOk = $true
+            Write-Host "  Status: OK (attempt $retryCount)" -ForegroundColor Green
+        }
+    } catch {
+        if ($retryCount -lt $maxRetries) {
+            Write-Host "  Menunggu $Server siap (percobaan $retryCount/$maxRetries)..." -ForegroundColor DarkGray
+            Start-Sleep -Seconds 3
+        }
+    }
+}
+
+if (-not $healthOk) {
+    Write-Error "Health check failed for $Server at $healthUrl setelah $maxRetries percobaan."
     exit 1
 }
 

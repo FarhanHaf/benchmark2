@@ -10,6 +10,7 @@ roadrunner/rr.exe
 # Large benchmark data files (avoid GitHub 100MB limit & heavy sync)
 data/**/*.zip
 data/**/*.csv
+!data/aggregated_results.csv
 data/**/*.json
 data/backup_old_zips/
 data_backup_frankenphp/

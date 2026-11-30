@@ -1,148 +1,138 @@
 import os
-import csv
+import glob
 import re
-
-try:
-    import pandas as pd
-    import numpy as np
-except ImportError:
-    print("\n[PERINGATAN] Dependensi Python Pandas/Numpy diperlukan untuk analisis persentil absolut.")
-    print("Silakan install dependensi terlebih dahulu dengan menjalankan:")
-    print(">>> pip install pandas numpy\n")
-    exit(1)
+import pandas as pd
+import numpy as np
 
 DATA_DIR = "./data"
-REPORT_FILE = os.path.join(DATA_DIR, "persentil_absolut.md")
+REPORT_FILE = os.path.join(DATA_DIR, "reports", "baru", "persentil_absolut.md")
 
-def extract_http_duration(csv_path):
-    """Membaca CSV mentah k6 secara hemat memori (streaming baris-demi-baris)"""
-    latencies = []
-    if not os.path.exists(csv_path):
-        return latencies
+FILENAME_REGEX = re.compile(
+    r"^(frankenphp|roadrunner)_([a-zA-Z0-9\-]+)(?:_w(\d+))?_run(\d+)_raw\.csv$"
+)
 
+def extract_durations(filepath):
     try:
-        with open(csv_path, 'r', encoding='utf-8') as f:
-            reader = csv.reader(f)
-            try:
-                header = next(reader)
-            except StopIteration:
-                return latencies
-                
-            # Mencari indeks kolom secara dinamis
-            try:
-                name_idx = header.index("metric_name")
-                val_idx = header.index("metric_value")
-            except ValueError:
-                # Jika format header berbeda, gunakan fallback indeks default
-                name_idx, val_idx = 0, 1
-                
-            for row in reader:
-                if not row or len(row) <= max(name_idx, val_idx):
-                    continue
-                if row[name_idx] == "http_req_duration":
-                    try:
-                        latencies.append(float(row[val_idx]))
-                    except ValueError:
-                        continue
+        raw_df = pd.read_csv(
+            filepath,
+            usecols=["metric_name", "metric_value"],
+            dtype={"metric_name": "category", "metric_value": "float64"}
+        )
+        return raw_df[raw_df["metric_name"] == "http_req_duration"]["metric_value"].to_numpy()
     except Exception as e:
-        print(f"Peringatan: Gagal membaca sebagian data dari {os.path.basename(csv_path)}: {e}")
-        
-    return latencies
+        print(f"  [Peringatan] Gagal membaca {os.path.basename(filepath)}: {e}", flush=True)
+        return np.array([])
 
 def main():
     if not os.path.exists(DATA_DIR):
-        print(f"Error: Folder {DATA_DIR} tidak ditemukan.")
+        print(f"Error: Folder {DATA_DIR} tidak ditemukan.", flush=True)
         return
 
-    print("\n========================================================")
-    # Mencari semua file k6 raw CSV
-    raw_files = [f for f in os.listdir(DATA_DIR) if f.endswith("_raw.csv")]
-    if not raw_files:
-        print("Peringatan: Tidak ada file data mentah '*_raw.csv' ditemukan di folder data/.")
-        print("Silakan jalankan kembali pengujian penuh menggunakan scripts/run-all.ps1 terlebih dahulu.")
-        print("========================================================\n")
-        return
+    print("\n========================================================", flush=True)
+    print("   MENGUMPULKAN BERKAS DATA MENTAH RAW CSV (PANDAS C-ENGINE)   ", flush=True)
+    print("========================================================", flush=True)
 
-    print(f"Menemukan {len(raw_files)} file data mentah. Memulai ekstraksi...")
+    # 1. Kumpulkan file dari sesi 2026-11-* (prioritas utama) dan data/ root
+    raw_files_map = {}
     
-    # Kelompokkan file berdasarkan server dan skenario
-    # Key: (server, scenario), Value: list of file paths
-    groups = {}
-    for filename in raw_files:
-        parts = filename.replace("_raw.csv", "").split('_')
-        if len(parts) < 3:
-            continue
-        server = parts[0]
-        scenario = parts[1]
+    # sessions/
+    for fp in glob.glob(os.path.join(DATA_DIR, "sessions", "2026-11-*", "**", "*_raw.csv"), recursive=True):
+        raw_files_map[os.path.basename(fp)] = fp
         
-        key = (server, scenario)
+    # data/ root (jika belum ada)
+    for fp in glob.glob(os.path.join(DATA_DIR, "*_raw.csv")):
+        bn = os.path.basename(fp)
+        if bn not in raw_files_map:
+            raw_files_map[bn] = fp
+
+    # Kelompokkan berdasarkan (scenario, server, workers)
+    groups = {}
+    for filename, filepath in raw_files_map.items():
+        match = FILENAME_REGEX.match(filename)
+        if not match:
+            continue
+        server = match.group(1)
+        scenario = match.group(2)
+        workers = int(match.group(3)) if match.group(3) else 4
+
+        key = (scenario, server, workers)
         if key not in groups:
             groups[key] = []
-        groups[key].append(os.path.join(DATA_DIR, filename))
+        groups[key].append(filepath)
 
-    report_lines = []
-    report_lines.append("# LAPORAN PERSENTIL ABSOLUT LATENSI GLOBAL")
-    report_lines.append("Laporan ini berisi nilai rata-rata, P95, dan P99 absolut yang dihitung langsung dari seluruh request mentah yang digabungkan dari 10 kali run (bukan merata-ratakan nilai ringkasan per run).\n")
-    
-    # Urutkan kelompok berdasarkan skenario lalu server
-    sorted_keys = sorted(groups.keys(), key=lambda x: (x[1], x[0]))
-    
+    if not groups:
+        print("Peringatan: Tidak ada file data mentah raw.csv ditemukan.", flush=True)
+        return
+
+    total_files = sum(len(items) for items in groups.values())
+    print(f"Menemukan {total_files} file raw across {len(groups)} kelompok kombinasi.", flush=True)
+
+    report_lines = [
+        "# LAPORAN PERSENTIL ABSOLUT LATENSI GLOBAL (WORKER SCALING)",
+        "Laporan ini berisi nilai rata-rata, P95, dan P99 absolut yang dihitung langsung dari seluruh request mentah gabungan 10 run untuk setiap variasi worker.\n"
+    ]
+
+    scenario_order = ["steady-100", "steady-500", "steady-1000", "burst"]
+    sorted_keys = sorted(groups.keys(), key=lambda x: (
+        scenario_order.index(x[0]) if x[0] in scenario_order else 99,
+        x[0],
+        x[1],
+        x[2]
+    ))
+
     current_scenario = None
     table_lines = []
-    
-    for key in sorted_keys:
-        server, scenario = key
+
+    for idx, key in enumerate(sorted_keys, 1):
+        scenario, server, workers = key
         
-        # Cetak header skenario jika berubah
         if scenario != current_scenario:
             if current_scenario is not None:
                 report_lines.extend(table_lines)
                 report_lines.append("\n")
-            
             current_scenario = scenario
-            report_lines.append(f"## Skenario Uji: {scenario.upper()}")
-            report_lines.append("---")
             table_lines = [
-                "| Server | Total Request Teranalisis | Rerata Latensi Absolut (ms) | P95 Latensi Absolut (ms) | P99 Latensi Absolut (ms) |",
-                "| :--- | :---: | :---: | :---: | :---: |"
+                f"## SKENARIO: {scenario.upper()}",
+                "| Server | Worker Count | Total Request Teranalisis | Rerata Latensi Absolut (ms) | P95 Latensi Absolut (ms) | P99 Latensi Absolut (ms) |",
+                "| :--- | :---: | :---: | :---: | :---: | :---: |"
             ]
-            
-        print(f"Mengolah grup: Server = {server} | Skenario = {scenario} ({len(groups[key])} file)...")
-        
-        # Gabungkan seluruh durasi request untuk grup ini
-        all_latencies = []
-        for file_path in groups[key]:
-            all_latencies.extend(extract_http_duration(file_path))
-            
-        if not all_latencies:
-            print(f"  -> Peringatan: Tidak ada data request http_req_duration ditemukan di grup ini.")
+
+        print(f"[{idx}/{len(sorted_keys)}] Memproses {scenario} | {server} | w{workers} ({len(groups[key])} run)...", flush=True)
+
+        arrays = []
+        for fp in groups[key]:
+            arr = extract_durations(fp)
+            if len(arr) > 0:
+                arrays.append(arr)
+
+        if not arrays:
             continue
-            
-        # Gunakan Pandas Series untuk memproses data mentah gabungan
-        s = pd.Series(all_latencies)
-        
-        total_req = len(s)
-        mean_val = s.mean()
-        p95_val = s.quantile(0.95)
-        p99_val = s.quantile(0.99)
-        
+
+        all_latencies = np.concatenate(arrays)
+        total_req = len(all_latencies)
+        mean_val = float(np.mean(all_latencies))
+        p95_val = float(np.percentile(all_latencies, 95))
+        p99_val = float(np.percentile(all_latencies, 99))
+
         table_lines.append(
-            f"| **{server.upper()}** | {total_req:,} | {mean_val:.2f} ms | {p95_val:.2f} ms | {p99_val:.2f} ms |"
+            f"| **{server.upper()}** | **{workers} Worker** | {total_req:,} | {mean_val:.2f} ms | {p95_val:.2f} ms | {p99_val:.2f} ms |"
         )
-        
-    # Append tabel terakhir
+
     if current_scenario is not None:
         report_lines.extend(table_lines)
-        
-    # Tulis laporan ke file markdown
+
+    os.makedirs(os.path.dirname(REPORT_FILE), exist_ok=True)
     with open(REPORT_FILE, 'w', encoding='utf-8') as f:
-        f.write("\n".join(report_content_lines := report_lines))
-        
-    print("\n========================================================")
-    print("   ANALISIS PERSENTIL ABSOLUT SELESAI!")
-    print("========================================================")
-    print(f"Hasil kalkulasi absolut disimpan di: {REPORT_FILE}")
-    print("Anda dapat langsung menyalin angka-angka persentil mutlak tersebut ke naskah skripsi Anda.\n")
+        f.write("\n".join(report_lines))
+
+    # Simpan juga di root data/persentil_absolut.md
+    with open(os.path.join(DATA_DIR, "persentil_absolut.md"), 'w', encoding='utf-8') as f:
+        f.write("\n".join(report_lines))
+
+    print("\n========================================================", flush=True)
+    print("   ANALISIS PERSENTIL ABSOLUT MULTI-WORKER SELESAI!", flush=True)
+    print("========================================================", flush=True)
+    print(f"Hasil kalkulasi disimpan di: {REPORT_FILE}\n", flush=True)
 
 if __name__ == "__main__":
     main()

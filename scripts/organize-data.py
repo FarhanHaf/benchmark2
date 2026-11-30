@@ -6,7 +6,6 @@ import re
 DATA_DIR = "./data"
 BACKUP_DIR = os.path.join(DATA_DIR, "backup_old_zips")
 
-# File nama ZIP target
 TARGET_ZIPS = {
     "frankenphp_json": os.path.join(DATA_DIR, "frankenphp_json.zip"),
     "frankenphp_csv": os.path.join(DATA_DIR, "frankenphp_csv.zip"),
@@ -16,22 +15,22 @@ TARGET_ZIPS = {
     "roadrunner_raw": os.path.join(DATA_DIR, "roadrunner_raw.zip")
 }
 
-# Regex untuk mendeteksi file data hasil uji
-# Contoh: frankenphp_steady-100_run1_summary.json atau roadrunner_burst_run10_system.csv
-PATTERN = re.compile(r"^(frankenphp|roadrunner)_([a-zA-Z0-9\-]+)_run(\d+)_(summary\.json|system\.csv|raw\.csv)$")
+# Regex untuk mendeteksi file hasil uji (mendukung baik format lama maupun format _w<workers>_)
+# Contoh: frankenphp_steady-100_run1_summary.json atau roadrunner_burst_w2_run10_system.csv
+PATTERN = re.compile(r"^(frankenphp|roadrunner)_([a-zA-Z0-9\-]+)(?:_w(\d+))?_run(\d+)_(summary\.json|system\.csv|raw\.csv)$")
 
 def main():
     if not os.path.exists(DATA_DIR):
         print(f"Error: Folder {DATA_DIR} tidak ditemukan.")
         return
 
-    # 1. Pindahkan berkas ZIP lama ke folder backup agar folder data/ bersih
+    # 1. Pindahkan berkas ZIP lama jika ada file zip non-standar ke folder backup
     target_zip_names = [os.path.basename(p) for p in TARGET_ZIPS.values()]
     old_zips = [f for f in os.listdir(DATA_DIR) if f.endswith(".zip") and f not in target_zip_names]
     
     if old_zips:
         os.makedirs(BACKUP_DIR, exist_ok=True)
-        print("Memindahkan ZIP lama ke folder backup...")
+        print("Memindahkan ZIP non-standar ke folder backup...")
         for old_zip in old_zips:
             src = os.path.join(DATA_DIR, old_zip)
             dst = os.path.join(BACKUP_DIR, old_zip)
@@ -54,9 +53,8 @@ def main():
             continue
             
         server = match.group(1)
-        file_type = match.group(4)
+        file_type = match.group(5)
         
-        # Kelompokkan ke salah satu kategori
         if server == "frankenphp":
             if file_type == "summary.json":
                 files_to_zip["frankenphp_json"].append(filename)
@@ -72,22 +70,24 @@ def main():
             elif file_type == "raw.csv":
                 files_to_zip["roadrunner_raw"].append(filename)
 
-    # 3. Masukkan file ke masing-masing berkas ZIP
+    # 3. Masukkan file ke masing-masing berkas ZIP (menggunakan append mode 'a' agar tidak menimpa file lama)
     print("\nMemulai pengarsipan file ke berkas ZIP...")
     for group_name, files in files_to_zip.items():
         if not files:
-            print(f"Peringatan: Tidak ada file ditemukan untuk kategori {group_name}.")
             continue
             
         zip_path = TARGET_ZIPS[group_name]
-        print(f"Membuat {os.path.basename(zip_path)} dengan {len(files)} file...")
+        mode = 'a' if os.path.exists(zip_path) else 'w'
+        print(f"Mengarsipkan {len(files)} file ke {os.path.basename(zip_path)} (mode: {mode})...")
         
-        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as z:
+        with zipfile.ZipFile(zip_path, mode, zipfile.ZIP_DEFLATED) as z:
+            existing_names = set(z.namelist()) if mode == 'a' else set()
             for file in files:
-                file_path = os.path.join(DATA_DIR, file)
-                z.write(file_path, file)
+                if file not in existing_names:
+                    file_path = os.path.join(DATA_DIR, file)
+                    z.write(file_path, file)
         
-        print(f"  -> Sukses membuat {os.path.basename(zip_path)}.")
+        print(f"  -> Sukses memperbarui {os.path.basename(zip_path)}.")
         
     # 4. Bersihkan berkas asli setelah dikompres
     print("\nMembersihkan file asli yang telah diarsipkan...")
@@ -95,7 +95,6 @@ def main():
     skipped_count = 0
     for group_name, files in files_to_zip.items():
         zip_path = TARGET_ZIPS[group_name]
-        # Pastikan file zip ada dan tidak kosong
         if os.path.exists(zip_path) and os.path.getsize(zip_path) > 0:
             for file in files:
                 file_path = os.path.join(DATA_DIR, file)
@@ -105,12 +104,11 @@ def main():
                 except Exception:
                     skipped_count += 1
                     
-    print(f"  -> Berhasil menghapus {removed_count} file asli.")
+    print(f"  -> Berhasil membersihkan {removed_count} file mentah yang sudah masuk ZIP.")
     if skipped_count > 0:
-        print(f"  -> Melewati {skipped_count} file karena sedang terbuka di editor atau sedang disinkronisasi.")
+        print(f"  -> Melewati {skipped_count} file karena sedang terkunci.")
 
     print("\nPengelompokan selesai dilaksanakan dengan sukses!")
-    print(f"Semua berkas ZIP lama dipindahkan ke folder: {BACKUP_DIR}")
     print("Folder data/ Anda sekarang bersih dan terorganisir.")
 
 if __name__ == "__main__":
